@@ -658,6 +658,14 @@ Definitions for this specific site:
   function handleTwinAnim(action, payload) {
     if (!action) return;
 
+    if (action === 'PPL_SYNC') {
+      if (typeof window.ppl_sync === 'function') {
+        const people = Array.isArray(payload) ? payload : (Array.isArray(payload?.people) ? payload.people : []);
+        window.ppl_sync(people);
+      }
+      return;
+    }
+
     if (action === 'ANIM_CRANE_SLEW' || action === 'SET_CRANE_SLEW' || action === 'SET_CRANE_TELEMETRY') {
       const craneGroup = scene.getObjectByName('crane-tower-mesh');
       if (craneGroup) craneGroup.visible = true;

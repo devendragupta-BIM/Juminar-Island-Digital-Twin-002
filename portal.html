@@ -434,6 +434,66 @@
             Upload any vehicle video. When played, the 3D model only animates the car in and out without revolving the view.
           </div>
         </div>
+
+        <!-- 2D. Dynamic People Simulator & Scale Demo (10 -> 1000) -->
+        <div id="ppl_panel" class="luxury-card rounded-[28px] p-5 flex flex-col gap-3 shadow-sm border border-stone-200">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-700 flex items-center justify-center text-sm">
+                <i class="fa-solid fa-users"></i>
+              </div>
+              <div>
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-stone-900">Dynamic People Simulator</h3>
+                <span class="text-[10px] text-stone-500 font-mono">Click site map to place workers • Auto-scales to 1000+</span>
+              </div>
+            </div>
+            <span id="ppl_countBadge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 font-semibold">0 People</span>
+          </div>
+
+          <!-- Interactive 2D Site Map -->
+          <div class="relative rounded-2xl overflow-hidden border border-stone-200 bg-stone-900">
+            <canvas id="ppl_map" width="420" height="210" class="w-full h-44 block cursor-crosshair"></canvas>
+            <div class="absolute bottom-1.5 left-2 pointer-events-none text-[9px] font-mono text-stone-300/80 bg-black/55 px-2 py-0.5 rounded">
+              Click map to spawn • Green = Full PPE • Red = Missing PPE
+            </div>
+          </div>
+
+          <!-- PPE Toggles & Individual Controls -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-3 text-[11px] font-medium text-stone-700">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="ppl_helmet" checked class="accent-emerald-600 rounded" />
+                <span>Helmet</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="ppl_vest" checked class="accent-emerald-600 rounded" />
+                <span>Safety Vest</span>
+              </label>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="ppl_addRandom()" class="px-2.5 py-1.5 rounded-lg bg-stone-900 hover:bg-black text-white text-[11px] font-medium transition shadow-xs">
+                + Add Person
+              </button>
+              <button type="button" id="ppl_walkBtn" onclick="ppl_toggleWalk()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-200 text-stone-800 text-[11px] font-medium transition shadow-xs">
+                Walk: OFF
+              </button>
+              <button type="button" onclick="ppl_clear()" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-rose-50 border border-stone-200 text-rose-700 text-[11px] font-medium transition shadow-xs">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- NEW — Scale demo buttons, add inside the existing #ppl_panel -->
+          <div style='margin-top:10px;border-top:1px solid #eee;padding-top:10px;'>
+            <div style='font:700 11px monospace;color:#777;margin-bottom:6px;'>SCALE DEMO</div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type='button' onclick='ppl_demoScale(10)' class="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-semibold transition shadow-xs">Simulate 10 People (Small Site)</button>
+              <button type='button' onclick='ppl_demoScale(1000)' class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-900 text-[11px] font-semibold transition shadow-xs">Simulate 1000 People (Large Site)</button>
+              <span id='ppl_modeLabel' style='margin-left:10px;font:11px monospace;color:#999;'></span>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- RIGHT COLUMN: Groq AI Intelligence & Live 3D Twin Split View (7 Cols) -->
@@ -997,6 +1057,198 @@
     window.anim_syncVideoCarEntry = anim_syncVideoCarEntry;
     window.anim_syncVideoCarExit = anim_syncVideoCarExit;
     window.anim_handleUploadedVideo = anim_handleUploadedVideo;
+
+    // ── DYNAMIC PEOPLE SIMULATOR & SCALE DEMO (10 -> 1000) ──
+    const PPL_BOUNDS = { minX: -10.0, maxX: 13.8, minZ: 3.5, maxZ: 20.5 };
+    let ppl_people = [];
+    let ppl_nextId = 1;
+    let ppl_walkTimer = null;
+
+    function ppl_drawMap() {
+      const canvas = document.getElementById('ppl_map');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+
+      ctx.fillStyle = '#16181a';
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle site grid
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < w; gx += 28) {
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, h); ctx.stroke();
+      }
+      for (let gy = 0; gy < h; gy += 28) {
+        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke();
+      }
+
+      const toCanvasX = (x) => ((x - PPL_BOUNDS.minX) / (PPL_BOUNDS.maxX - PPL_BOUNDS.minX)) * w;
+      const toCanvasY = (z) => ((z - PPL_BOUNDS.minZ) / (PPL_BOUNDS.maxZ - PPL_BOUNDS.minZ)) * h;
+
+      // Carport / Driveway highlight (X: 2.0..13.8, Z: 3.5..17.0)
+      const dx1 = toCanvasX(2.0), dx2 = toCanvasX(13.8);
+      const dy1 = toCanvasY(3.5), dy2 = toCanvasY(17.0);
+      ctx.fillStyle = 'rgba(200, 125, 85, 0.12)';
+      ctx.fillRect(dx1, dy1, dx2 - dx1, dy2 - dy1);
+      ctx.strokeStyle = 'rgba(200, 125, 85, 0.35)';
+      ctx.strokeRect(dx1, dy1, dx2 - dx1, dy2 - dy1);
+
+      // Front gate line (Z = 16.8)
+      const gateY = toCanvasY(16.8);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(0, gateY); ctx.lineTo(w, gateY); ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.font = '10px monospace';
+      ctx.fillText('VILLA FRONT / ENTRANCE', 8, 14);
+      ctx.fillText('CARPORT / DRIVEWAY', dx1 + 6, 14);
+      ctx.fillText('STREET (+Z)', 8, h - 6);
+
+      // Plot people
+      const dotRadius = ppl_people.length >= 80 ? 2.2 : 4.5;
+      for (let i = 0; i < ppl_people.length; i++) {
+        const p = ppl_people[i];
+        const px = toCanvasX(p.x);
+        const py = toCanvasY(p.z);
+        const helmetOn = !p.ppe || p.ppe.helmet !== false;
+        const vestOn = !p.ppe || p.ppe.vest !== false;
+        ctx.fillStyle = (helmetOn && vestOn) ? '#00e676' : '#ff4d6d';
+        ctx.beginPath();
+        ctx.arc(px, py, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function ppl_updateStatusUI() {
+      const n = ppl_people.length;
+      const badge = document.getElementById('ppl_countBadge');
+      if (badge) badge.textContent = `${n} ${n === 1 ? 'Person' : 'People'}`;
+      const label = document.getElementById('ppl_modeLabel');
+      if (label) {
+        label.textContent = n === 0
+          ? ''
+          : (n >= 80 ? `Mode: INSTANCED (${n} people)` : `Mode: INDIVIDUAL (${n} people)`);
+      }
+      ppl_drawMap();
+    }
+
+    function ppl_push(reason) {
+      anim_sendToTwin('PPL_SYNC', { people: ppl_people, reason: reason || 'sync' });
+      ppl_updateStatusUI();
+      if (reason) anim_log(`People sync (${reason}): ${ppl_people.length} active`);
+    }
+
+    function ppl_getSelectedPPE() {
+      const helmetEl = document.getElementById('ppl_helmet');
+      const vestEl = document.getElementById('ppl_vest');
+      return {
+        helmet: helmetEl ? !!helmetEl.checked : true,
+        vest: vestEl ? !!vestEl.checked : true
+      };
+    }
+
+    function ppl_addRandom() {
+      const x = PPL_BOUNDS.minX + Math.random() * (PPL_BOUNDS.maxX - PPL_BOUNDS.minX);
+      const z = PPL_BOUNDS.minZ + Math.random() * (PPL_BOUNDS.maxZ - PPL_BOUNDS.minZ);
+      ppl_people.push({
+        id: 'p-' + (ppl_nextId++),
+        x: Number(x.toFixed(2)),
+        z: Number(z.toFixed(2)),
+        ppe: ppl_getSelectedPPE()
+      });
+      ppl_push('add-random');
+    }
+
+    function ppl_toggleWalk() {
+      const btn = document.getElementById('ppl_walkBtn');
+      if (ppl_walkTimer) {
+        clearInterval(ppl_walkTimer);
+        ppl_walkTimer = null;
+        if (btn) {
+          btn.textContent = 'Walk: OFF';
+          btn.className = 'px-2.5 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-200 text-stone-800 text-[11px] font-medium transition shadow-xs';
+        }
+        return;
+      }
+
+      if (ppl_people.length === 0) {
+        ppl_demoScale(10);
+      }
+
+      if (btn) {
+        btn.textContent = 'Walk: ON';
+        btn.className = 'px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 border border-emerald-700 text-white text-[11px] font-medium transition shadow-xs';
+      }
+
+      ppl_walkTimer = setInterval(() => {
+        if (ppl_people.length === 0) return;
+        for (let i = 0; i < ppl_people.length; i++) {
+          const p = ppl_people[i];
+          const nx = p.x + (Math.random() - 0.5) * 3.2;
+          const nz = p.z + (Math.random() - 0.5) * 3.2;
+          p.x = Math.max(PPL_BOUNDS.minX, Math.min(PPL_BOUNDS.maxX, nx));
+          p.z = Math.max(PPL_BOUNDS.minZ, Math.min(PPL_BOUNDS.maxZ, nz));
+        }
+        anim_sendToTwin('PPL_SYNC', { people: ppl_people, reason: 'walk' });
+        ppl_drawMap();
+      }, 1400);
+    }
+
+    function ppl_clear() {
+      if (ppl_walkTimer) {
+        ppl_toggleWalk();
+      }
+      ppl_people = [];
+      ppl_push('clear');
+    }
+
+    // NEW — one-click scale demo (portal side)
+    function ppl_demoScale(n) {
+      const demo = [];
+      const cols = Math.ceil(Math.sqrt(n));
+      for (let i = 0; i < n; i++) {
+        demo.push({
+          id: 'demo-' + i,
+          x: PPL_BOUNDS.minX + (i % cols) * ((PPL_BOUNDS.maxX - PPL_BOUNDS.minX) / cols),
+          z: PPL_BOUNDS.minZ + Math.floor(i / cols) * ((PPL_BOUNDS.maxZ - PPL_BOUNDS.minZ) / cols),
+          ppe: { helmet: Math.random() > 0.1, vest: Math.random() > 0.08 }
+        });
+      }
+      ppl_people = demo;
+      ppl_push('demo-scale');
+      document.getElementById('ppl_modeLabel').textContent =
+        n >= 80 ? `Mode: INSTANCED (${n} people)` : `Mode: INDIVIDUAL (${n} people)`;
+    }
+
+    const pplMapCanvas = document.getElementById('ppl_map');
+    if (pplMapCanvas) {
+      pplMapCanvas.addEventListener('click', (e) => {
+        const rect = pplMapCanvas.getBoundingClientRect();
+        const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        const x = PPL_BOUNDS.minX + rx * (PPL_BOUNDS.maxX - PPL_BOUNDS.minX);
+        const z = PPL_BOUNDS.minZ + ry * (PPL_BOUNDS.maxZ - PPL_BOUNDS.minZ);
+        ppl_people.push({
+          id: 'p-' + (ppl_nextId++),
+          x: Number(x.toFixed(2)),
+          z: Number(z.toFixed(2)),
+          ppe: ppl_getSelectedPPE()
+        });
+        ppl_push('map-click');
+      });
+      ppl_drawMap();
+    }
+
+    window.PPL_BOUNDS = PPL_BOUNDS;
+    window.ppl_push = ppl_push;
+    window.ppl_addRandom = ppl_addRandom;
+    window.ppl_toggleWalk = ppl_toggleWalk;
+    window.ppl_clear = ppl_clear;
+    window.ppl_demoScale = ppl_demoScale;
 
     // Reload Twin Iframe
     function reloadTwin() {
