@@ -7,17 +7,23 @@ const fs = require('fs');
 const path = require('path');
 const { Groq } = require('groq-sdk');
 
+const IS_VERCEL = !!process.env.VERCEL;
 const ROOT_DIR = path.resolve(__dirname, '..');
-const UPLOADS_DIR = path.join(ROOT_DIR, 'uploads');
-const DATA_DIR = path.join(ROOT_DIR, 'data');
+const BUNDLED_DB_FILE = path.join(ROOT_DIR, 'data', 'site_photos.json');
+const UPLOADS_DIR = IS_VERCEL ? '/tmp/jumeirah-uploads' : path.join(ROOT_DIR, 'uploads');
+const DATA_DIR = IS_VERCEL ? '/tmp/jumeirah-data' : path.join(ROOT_DIR, 'data');
 const DB_FILE = path.join(DATA_DIR, 'site_photos.json');
 
-// Ensure storage directories exist
-if (!fs.existsSync(UPLOADS_DIR)) {
-  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-}
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+// Ensure storage directories exist (safely handles read-only serverless filesystems)
+try {
+  if (!fs.existsSync(UPLOADS_DIR)) {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+} catch (err) {
+  console.warn('[SitePhotoService] Could not create storage directories:', err.message);
 }
 
 // Groq AI client initialization
@@ -58,8 +64,13 @@ class SitePhotoService {
 
   loadDatabase() {
     try {
-      if (fs.existsSync(DB_FILE)) {
-        const raw = fs.readFileSync(DB_FILE, 'utf-8');
+      const dbPath = fs.existsSync(DB_FILE)
+        ? DB_FILE
+        : fs.existsSync(BUNDLED_DB_FILE)
+          ? BUNDLED_DB_FILE
+          : null;
+      if (dbPath) {
+        const raw = fs.readFileSync(dbPath, 'utf-8');
         const data = JSON.parse(raw);
         this.photos = Array.isArray(data.photos) ? data.photos : [];
         this.latestPhoto = data.latestPhoto || (this.photos.length > 0 ? this.photos[0] : null);
@@ -266,10 +277,18 @@ class SitePhotoService {
     const cleanFilename = `site-photo-${timestamp}${ext}`;
     const filePath = path.join(UPLOADS_DIR, cleanFilename);
 
-    // Write file to disk
-    const buffer = Buffer.from(rawBase64, 'base64');
-    fs.writeFileSync(filePath, buffer);
-    const publicUrl = `/uploads/${cleanFilename}`;
+    // Write file to disk (local) or use data URI on Vercel serverless
+    let publicUrl = `/uploads/${cleanFilename}`;
+    if (IS_VERCEL) {
+      publicUrl = `data:${resolvedMime};base64,${rawBase64}`;
+    }
+    try {
+      const buffer = Buffer.from(rawBase64, 'base64');
+      fs.writeFileSync(filePath, buffer);
+    } catch (err) {
+      console.warn('[SitePhotoService] Could not write uploaded file to disk:', err.message);
+      publicUrl = `data:${resolvedMime};base64,${rawBase64}`;
+    }
 
     // Run Groq Vision AI
     const analysis = await this.analyzeWithGroqVision(rawBase64, resolvedMime, filename + ' ' + caption);

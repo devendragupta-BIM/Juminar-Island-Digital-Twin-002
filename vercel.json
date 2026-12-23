@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/portal", "destination": "/portal.html" },
+    { "source": "/upload", "destination": "/portal.html" },
+    { "source": "/site-portal", "destination": "/portal.html" },
+    { "source": "/client-dashboard", "destination": "/portal.html" },
+    { "source": "/villa003-client-dashboard.html", "destination": "/portal.html" }
+  ],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 30
+    }
+  }
+}

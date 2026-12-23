@@ -472,15 +472,18 @@ app.use((req, res, next) => {
   });
 });
 
-// Start Express Server
-const serverInstance = app.listen(PORT, '0.0.0.0', () => {
-  console.log(`===================================================`);
-  console.log(`🏝️ Jumeirah Islands 003 Digital Twin Server Active`);
-  console.log(`Port: ${PORT}`);
-  console.log(`Groq Model: ${process.env.GROQ_MODEL || 'openai/gpt-oss-20b'}`);
-  console.log(`Groq Key Configured: ${!!process.env.GROQ_API_KEY}`);
-  console.log(`Local URL: http://localhost:${PORT}`);
-  console.log(`===================================================`);
-});
+// Start Express Server (only when running standalone, not inside Vercel serverless)
+let serverInstance = null;
+if (!process.env.VERCEL && require.main === module) {
+  serverInstance = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`===================================================`);
+    console.log(`🏝️ Jumeirah Islands 003 Digital Twin Server Active`);
+    console.log(`Port: ${PORT}`);
+    console.log(`Groq Model: ${process.env.GROQ_MODEL || 'openai/gpt-oss-20b'}`);
+    console.log(`Groq Key Configured: ${!!process.env.GROQ_API_KEY}`);
+    console.log(`Local URL: http://localhost:${PORT}`);
+    console.log(`===================================================`);
+  });
+}
 
 module.exports = { app, serverInstance };
