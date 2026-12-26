@@ -951,14 +951,14 @@ const SITE_DATA = {
       "fov": 78,
       "description": "Extended cantilevered parking garage, carport pergola canopy, wrapped date palms, perimeter lighting, and boundary fence.",
       "position": {
-        "x": 22,
-        "y": 6,
-        "z": 26
+        "x": -2.2,
+        "y": 4.2,
+        "z": 23.0
       },
       "target": {
-        "x": -4,
-        "y": 5.5,
-        "z": 0
+        "x": 8.8,
+        "y": 1.8,
+        "z": 11.0
       },
       "timelapseFrames": [
         {
