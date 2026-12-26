@@ -321,22 +321,93 @@
                 m.polygonOffsetFactor = m.name.includes('Warm_Paving') ? -1 : 1;
                 m.polygonOffsetUnits = m.name.includes('Warm_Paving') ? -1 : 1;
               }
-              if (m.name && (m.name.includes('Glass') || m.name.includes('Water'))) {
-                m.transparent = true;
+              if (m.name && (m.name.includes('Glass') || m.name.includes('Water') || m.name.includes('Pool_Mosaic'))) {
                 m.envMapIntensity = 1.25;
                 if (m.name.includes('Balustrade_Glass')) {
+                  m.transparent = true;
                   m.opacity = 0.30;
                   m.depthWrite = false;
                 } else if (m.name.includes('Bronze_Glass')) {
+                  m.transparent = true;
                   m.opacity = 0.62;
                   m.roughness = 0.08;
                   m.depthWrite = false;
                 } else if (m.name.includes('Pool_Water')) {
-                  m.opacity = 0.68;
-                  m.roughness = 0.06;
+                  // Replace Blender's unbaked white water with vibrant luxury cyan-turquoise water + caustic texture
+                  const pc = document.createElement('canvas');
+                  pc.width = 256;
+                  pc.height = 256;
+                  const pctx = pc.getContext('2d');
+                  const pgrad = pctx.createLinearGradient(0, 0, 256, 256);
+                  pgrad.addColorStop(0.0, '#06b6d4');
+                  pgrad.addColorStop(0.5, '#22d3ee');
+                  pgrad.addColorStop(1.0, '#0891b2');
+                  pctx.fillStyle = pgrad;
+                  pctx.fillRect(0, 0, 256, 256);
+                  pctx.strokeStyle = 'rgba(224, 247, 255, 0.35)';
+                  pctx.lineWidth = 3;
+                  for (let i = 0; i < 18; i++) {
+                    pctx.beginPath();
+                    const y0 = (i * 15) % 256;
+                    pctx.moveTo(0, y0);
+                    pctx.bezierCurveTo(64, y0 + 18, 192, y0 - 18, 256, y0);
+                    pctx.stroke();
+                  }
+                  const waterTex = new THREE.CanvasTexture(pc);
+                  waterTex.wrapS = THREE.RepeatWrapping;
+                  waterTex.wrapT = THREE.RepeatWrapping;
+                  waterTex.repeat.set(2, 4);
+                  if (THREE.sRGBEncoding) waterTex.encoding = THREE.sRGBEncoding;
+
+                  m.map = waterTex;
+                  m.color = new THREE.Color(0x22d3ee);
+                  m.emissive = new THREE.Color(0x0284c7);
+                  m.emissiveIntensity = 0.28;
+                  m.transparent = true;
+                  m.opacity = 0.78;
+                  m.roughness = 0.05;
+                  m.metalness = 0.18;
+                  m.envMapIntensity = 1.6;
+                  m.depthWrite = false;
+                  m.side = THREE.DoubleSide;
+                  m.polygonOffset = true;
+                  m.polygonOffsetFactor = -2;
+                  m.polygonOffsetUnits = -2;
+                } else if (m.name.includes('Pool_Mosaic')) {
+                  // Crisp cyan mosaic tile texture on pool floor, walls & steps
+                  const mc = document.createElement('canvas');
+                  mc.width = 128;
+                  mc.height = 128;
+                  const mctx = mc.getContext('2d');
+                  mctx.fillStyle = '#0e7490';
+                  mctx.fillRect(0, 0, 128, 128);
+                  for (let x = 0; x < 128; x += 16) {
+                    for (let y = 0; y < 128; y += 16) {
+                      const shades = ['#0891b2', '#06b6d4', '#0e7490', '#22d3ee'];
+                      mctx.fillStyle = shades[(x / 16 + y / 16 * 3) % shades.length];
+                      mctx.fillRect(x + 1, y + 1, 14, 14);
+                    }
+                  }
+                  const mosaicTex = new THREE.CanvasTexture(mc);
+                  mosaicTex.wrapS = THREE.RepeatWrapping;
+                  mosaicTex.wrapT = THREE.RepeatWrapping;
+                  mosaicTex.repeat.set(4, 8);
+                  if (THREE.sRGBEncoding) mosaicTex.encoding = THREE.sRGBEncoding;
+
+                  m.map = mosaicTex;
+                  m.color = new THREE.Color(0xffffff);
+                  m.roughness = 0.22;
+                  m.metalness = 0.05;
                 } else if (m.name.includes('Lagoon_Water')) {
-                  m.opacity = 0.88;
+                  // Deep realistic emerald-teal Jumeirah Islands lagoon water (replacing unbaked white)
+                  m.color = new THREE.Color(0x0f5f73);
+                  m.emissive = new THREE.Color(0x063744);
+                  m.emissiveIntensity = 0.15;
+                  m.transparent = true;
+                  m.opacity = 0.90;
                   m.roughness = 0.08;
+                  m.metalness = 0.22;
+                  m.envMapIntensity = 1.3;
                 }
               } else if (m.name && m.name.includes('SUV_Black_Paint')) {
                 m.roughness = 0.12;
@@ -659,6 +730,10 @@
         }
         if (state.poolWaterNode && state.poolWaterNode.visible && state.poolWaterNode.material) {
           state.poolWaterNode.material.roughness = 0.05 + 0.025 * Math.sin(now * 0.002);
+          if (state.poolWaterNode.material.map) {
+            state.poolWaterNode.material.map.offset.x = (now * 0.00003) % 1;
+            state.poolWaterNode.material.map.offset.y = (now * 0.00004) % 1;
+          }
         }
       }
       requestAnimationFrame(tick);
